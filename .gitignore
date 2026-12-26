@@ -1,0 +1,24 @@
+# Environment / secrets
+.env
+.env.*
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+
+# Local ADS-B caches and databases
+*.db
+*.sqlite
+
+# Generated audio fixtures (keep tests/generate_synthetic_audio.py)
+tests/fixtures/*.wav
+*.wav
+
+# OS/editor noise
+.DS_Store

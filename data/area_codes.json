@@ -1,0 +1,24 @@
+{
+  "area_codes": {
+    "415": {"name": "San Francisco Bay Area, CA, US", "latitude": 37.7749, "longitude": -122.4194, "radius_km": 100},
+    "212": {"name": "New York City, NY, US", "latitude": 40.7128, "longitude": -74.0060, "radius_km": 100},
+    "312": {"name": "Chicago, IL, US", "latitude": 41.8781, "longitude": -87.6298, "radius_km": 120},
+    "305": {"name": "Miami, FL, US", "latitude": 25.7617, "longitude": -80.1918, "radius_km": 120},
+    "303": {"name": "Denver, CO, US", "latitude": 39.7392, "longitude": -104.9903, "radius_km": 120},
+    "206": {"name": "Seattle, WA, US", "latitude": 47.6062, "longitude": -122.3321, "radius_km": 120},
+    "617": {"name": "Boston, MA, US", "latitude": 42.3601, "longitude": -71.0589, "radius_km": 100},
+    "020": {"name": "London, GB", "latitude": 51.5074, "longitude": -0.1278, "radius_km": 100},
+    "0161": {"name": "Manchester, GB", "latitude": 53.4808, "longitude": -2.2426, "radius_km": 80},
+    "02": {"name": "Sydney, AU", "latitude": -33.8688, "longitude": 151.2093, "radius_km": 120},
+    "416": {"name": "Toronto, CA", "latitude": 43.6532, "longitude": -79.3832, "radius_km": 120}
+  },
+  "country_codes": {
+    "US": {"name": "United States", "latitude": 39.8283, "longitude": -98.5795, "radius_km": 2500},
+    "GB": {"name": "United Kingdom", "latitude": 54.0, "longitude": -2.0, "radius_km": 800},
+    "CA": {"name": "Canada", "latitude": 56.1304, "longitude": -106.3468, "radius_km": 2500},
+    "AU": {"name": "Australia", "latitude": -25.2744, "longitude": 133.7751, "radius_km": 2200},
+    "DE": {"name": "Germany", "latitude": 51.1657, "longitude": 10.4515, "radius_km": 700},
+    "FR": {"name": "France", "latitude": 46.2276, "longitude": 2.2137, "radius_km": 700},
+    "JP": {"name": "Japan", "latitude": 36.2048, "longitude": 138.2529, "radius_km": 1000}
+  }
+}
