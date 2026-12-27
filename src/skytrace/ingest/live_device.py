@@ -210,6 +210,7 @@ class LiveDeviceStream:
         ring_buffer: RingBuffer | None = None,
         on_audio: Callable[[np.ndarray, int], None] | None = None,
         on_status: Callable[[Any], None] | None = None,
+        queue_windows: bool = True,
     ) -> None:
         if channels < 1:
             raise ValueError("channels must be at least 1")
@@ -221,6 +222,7 @@ class LiveDeviceStream:
         self.blocksize = max(1, int(round(self.sample_rate * block_duration_s)))
         self.on_audio = on_audio
         self.on_status = on_status
+        self.queue_windows = bool(queue_windows)
         self.source_id = source_id or (
             f"device:{device_index}" if device_index is not None else "device:default"
         )
@@ -279,8 +281,9 @@ class LiveDeviceStream:
                 sample_rate=self.sample_rate,
                 timestamp_utc=utc_now(),
             )
-            for window in windows:
-                self._queue.put_nowait(window)
+            if self.queue_windows:
+                for window in windows:
+                    self._queue.put_nowait(window)
             if self.on_audio is not None:
                 self.on_audio(samples, self.sample_rate)
         except Exception as exc:  # pragma: no cover - callback safety

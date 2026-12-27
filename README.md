@@ -259,7 +259,23 @@ desktop:
 
    ```bash
    skytrace stream --list-devices
-   skytrace stream --source device --device-index <line-in-index> --area-code 303
+   skytrace stream --source device --device-index <line-in-index> \
+     --area-code 303 --telephony-mode
+   ```
+
+   By default this starts the FastAPI `/map` server in-process on port 8000 and
+   forwards the captured 16 kHz audio into `/ws/audio`, so
+   `http://localhost:8000/map` updates live. To forward to an already-running
+   ingest server instead, pass `--ws-url`:
+
+   ```bash
+   # Terminal 1: run the ingest + /map server
+   skytrace stream --source ws --port 8000 --area-code 303 --provider adsblol
+
+   # Terminal 2: capture a local device and forward 16 kHz PCM16 to it
+   skytrace stream --source device --device-index <line-in-index> \
+     --area-code 303 --telephony-mode \
+     --ws-url ws://localhost:8000/ws/audio
    ```
 
 5. Point the area code at (or pass `--lat`/`--lon` where supported) your actual

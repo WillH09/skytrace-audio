@@ -21,12 +21,13 @@ import math
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Mapping
 from xml.sax.saxutils import escape as xml_escape
 
 import numpy as np
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from scipy import signal as scipy_signal
 
 from skytrace.adsb import (
@@ -63,6 +64,7 @@ DEFAULT_RADIUS_KM = 100.0
 DEFAULT_MIN_CURVE_CONFIDENCE = 0.5
 DEFAULT_MAX_CANDIDATES = 10
 LISTENING_MESSAGE = "Listening / Waiting for aircraft..."
+_MAP_HTML_PATH = Path(__file__).resolve().parent.parent / "static" / "map.html"
 
 _VOICE_TARGET_ENV_VARS = (
     "SKYTRACE_VOICE_TARGET",
@@ -422,344 +424,6 @@ _PHONE_HTML = """<!DOCTYPE html>
   }
 
   startBtn.addEventListener('click', startStream);
-})();
-</script>
-</body>
-</html>
-"""
-
-_MAP_HTML = """<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SkyTrace Live Map</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-      integrity="sha256-p4NxAoJBhIINfQ3ynhZla5cUPWPL50q7dYg1WEcG6b4=" crossorigin="">
-<style>
-  html, body { height: 100%; width: 100%; margin: 0; overflow: hidden; }
-  body {
-    font-family: system-ui, -apple-system, sans-serif;
-    background: #f8fafc;
-    color: #0f172a;
-  }
-  #app {
-    display: flex;
-    height: 100%;
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-  }
-  #app > * { min-width: 0; }
-  #map {
-    flex: 1 1 0;
-    min-width: 0;
-    width: auto;
-    height: 100%;
-    background: #eef2f7;
-    z-index: 0;
-    position: relative;
-    overflow: hidden;
-  }
-  .leaflet-container { width: 100%; height: 100%; }
-  #sidebar {
-    flex: 0 0 320px;
-    width: 320px;
-    max-width: 320px;
-    min-width: 0;
-    box-sizing: border-box;
-    padding: 18px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    background: #ffffff;
-    border-left: 1px solid #e2e8f0;
-    box-shadow: -4px 0 18px rgba(15, 23, 42, 0.06);
-    z-index: 1;
-  }
-  #sidebar h1 { font-size: 1.2rem; margin: 0 0 4px; font-weight: 750; }
-  #sidebar h1 span { color: #64748b; font-weight: 500; }
-  #sidebar h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin: 18px 0 8px; }
-  #status { font-size: 0.82rem; color: #475569; margin-bottom: 14px; }
-  .metric {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 0;
-    border-bottom: 1px solid #f1f5f9;
-    font-size: 0.88rem;
-  }
-  .metric span { color: #64748b; }
-  .metric strong { font-variant-numeric: tabular-nums; color: #0f172a; }
-  .flight {
-    padding: 10px 12px;
-    margin-bottom: 8px;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    background: #fff;
-    cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
-  }
-  .flight:hover { background: #f8fafc; border-color: #bfdbfe; }
-  .flight-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .flight-title { font-weight: 700; font-size: 0.95rem; overflow-wrap: anywhere; }
-  .confidence { color: #1d4ed8; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
-  .flight-meta { color: #64748b; font-size: 0.78rem; margin-top: 4px; }
-  .bar { height: 4px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 7px; }
-  .bar > div { height: 100%; background: #3b82f6; border-radius: 999px; }
-  .empty { color: #94a3b8; font-size: 0.85rem; padding: 8px 0; }
-  @keyframes uncertaintyPulse {
-    0%, 100% { stroke-opacity: 0.9; fill-opacity: 0.12; stroke-width: 2px; }
-    50% { stroke-opacity: 0.35; fill-opacity: 0.04; stroke-width: 4px; }
-  }
-  .uncertainty-pulse {
-    animation: uncertaintyPulse 2.4s ease-in-out infinite;
-  }
-  @media (max-width: 720px) {
-    #app { flex-direction: column; }
-    #map { height: 56vh; min-height: 280px; flex: 0 0 56vh; width: 100%; }
-    #sidebar { width: 100%; max-width: none; flex: 1 1 auto; min-height: 0; border-left: none; border-top: 1px solid #e2e8f0; padding: 14px; }
-  }
-</style>
-</head>
-<body>
-<div id="app">
-  <div id="map"></div>
-  <aside id="sidebar">
-    <h1>SkyTrace <span>Live Map</span></h1>
-    <div id="status">Listening / Waiting for aircraft...</div>
-    <div class="metric"><span>Estimated radius</span><strong id="radius">— km</strong></div>
-    <div class="metric"><span>Center</span><strong id="center">—</strong></div>
-    <div class="metric"><span>Curve confidence</span><strong id="curveConfidence">—</strong></div>
-    <h2>Top ranked flights</h2>
-    <div id="flights"><div class="empty">Listening / Waiting for aircraft...</div></div>
-  </aside>
-</div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script>
-(function () {
-  // OpenStreetMap standard tiles (light, no API key).
-  const map = L.map('map', { zoomControl: true }).setView([37.7749, -122.4194], 9);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap contributors',
-    subdomains: 'abc',
-    maxZoom: 19
-  }).addTo(map);
-
-  function invalidateMapSize() {
-    requestAnimationFrame(function () { map.invalidateSize({ pan: false }); });
-  }
-
-  map.whenReady(invalidateMapSize);
-  window.addEventListener('load', function () {
-    invalidateMapSize();
-    setTimeout(invalidateMapSize, 120);
-  });
-  window.addEventListener('resize', invalidateMapSize);
-  if (window.ResizeObserver) {
-    new ResizeObserver(invalidateMapSize).observe(document.getElementById('app'));
-  }
-
-  const uncertaintyCircle = L.circle([37.7749, -122.4194], {
-    radius: 100000,
-    color: '#2563eb',
-    weight: 2,
-    fillColor: '#3b82f6',
-    fillOpacity: 0.12,
-    className: 'uncertainty-pulse'
-  }).addTo(map);
-
-  const aircraftLayer = L.layerGroup().addTo(map);
-  const statusEl = document.getElementById('status');
-  const radiusEl = document.getElementById('radius');
-  const centerEl = document.getElementById('center');
-  const curveConfidenceEl = document.getElementById('curveConfidence');
-  const flightsEl = document.getElementById('flights');
-
-  let circleAnimation = null;
-  let socket = null;
-  let didInitialFit = false;
-
-  function easeInOut(t) {
-    return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  }
-
-  function stepCircleAnimation(now) {
-    if (!circleAnimation) return;
-    const elapsed = Math.max(now - circleAnimation.start, 0);
-    const t = Math.min(elapsed / circleAnimation.duration, 1);
-    const e = easeInOut(t);
-    const from = circleAnimation.from;
-    const to = circleAnimation.to;
-    const lat = from.lat + (to.lat - from.lat) * e;
-    const lng = from.lng + (to.lng - from.lng) * e;
-    const radius = from.radius + (to.radius - from.radius) * e;
-    uncertaintyCircle.setLatLng([lat, lng]);
-    uncertaintyCircle.setRadius(Math.max(radius, 50));
-    if (t < 1) {
-      requestAnimationFrame(stepCircleAnimation);
-    } else {
-      circleAnimation = null;
-    }
-  }
-
-  function pulseCircle() {
-    const el = uncertaintyCircle.getElement();
-    if (!el) return;
-    el.classList.remove('uncertainty-pulse');
-    void el.getBoundingClientRect();
-    el.classList.add('uncertainty-pulse');
-  }
-
-  function animateCircleTo(lat, lng, radiusKm) {
-    const center = uncertaintyCircle.getLatLng();
-    pulseCircle();
-    circleAnimation = {
-      from: { lat: center.lat, lng: center.lng, radius: uncertaintyCircle.getRadius() },
-      to: { lat: lat, lng: lng, radius: Math.max(radiusKm * 1000, 50) },
-      start: performance.now(),
-      duration: 850
-    };
-    requestAnimationFrame(stepCircleAnimation);
-  }
-
-  function renderCandidates(candidates) {
-    aircraftLayer.clearLayers();
-    flightsEl.innerHTML = '';
-    if (!Array.isArray(candidates) || candidates.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = 'Listening / Waiting for aircraft...';
-      flightsEl.appendChild(empty);
-      return;
-    }
-
-    candidates.forEach(function (candidate, index) {
-      const rank = candidate.rank || index + 1;
-      const callsign = candidate.callsign || candidate.icao24 || 'Unknown';
-      const probability = Number(candidate.probability || candidate.confidence || 0);
-      const pct = Math.max(0, Math.min(1, probability)) * 100;
-      const distance = Number(candidate.distance_km);
-      const lat = Number(candidate.latitude_deg);
-      const lon = Number(candidate.longitude_deg);
-
-      const card = document.createElement('div');
-      card.className = 'flight';
-
-      const top = document.createElement('div');
-      top.className = 'flight-top';
-      const title = document.createElement('div');
-      title.className = 'flight-title';
-      title.textContent = rank + '. ' + callsign;
-      const confidence = document.createElement('div');
-      confidence.className = 'confidence';
-      confidence.textContent = pct.toFixed(1) + '%';
-      top.appendChild(title);
-      top.appendChild(confidence);
-      card.appendChild(top);
-
-      const meta = document.createElement('div');
-      meta.className = 'flight-meta';
-      let metaText = 'ICAO ' + (candidate.icao24 || '—');
-      if (Number.isFinite(distance)) metaText += ' · ' + distance.toFixed(1) + ' km';
-      meta.textContent = metaText;
-      card.appendChild(meta);
-
-      const bar = document.createElement('div');
-      bar.className = 'bar';
-      const fill = document.createElement('div');
-      fill.style.width = pct.toFixed(1) + '%';
-      bar.appendChild(fill);
-      card.appendChild(bar);
-
-      if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        card.addEventListener('click', function () {
-          map.panTo([lat, lon], { animate: true });
-        });
-
-        const marker = L.circleMarker([lat, lon], {
-          radius: index === 0 ? 8 : 5,
-          color: index === 0 ? '#1d4ed8' : '#64748b',
-          weight: 2,
-          fillColor: index === 0 ? '#3b82f6' : '#94a3b8',
-          fillOpacity: 0.9
-        });
-        const popup = document.createElement('div');
-        popup.textContent = callsign + ' — ' + pct.toFixed(1) + '%';
-        marker.bindPopup(popup);
-        marker.bindTooltip(callsign + ' ' + pct.toFixed(0) + '%', { direction: 'top' });
-        marker.addTo(aircraftLayer);
-      }
-      flightsEl.appendChild(card);
-    });
-  }
-
-  function handleState(data) {
-    const location = data.location || data.estimate || data.receiver;
-    if (location && Number.isFinite(Number(location.latitude_deg)) &&
-        Number.isFinite(Number(location.longitude_deg)) &&
-        Number.isFinite(Number(location.radius_km))) {
-      const lat = Number(location.latitude_deg);
-      const lon = Number(location.longitude_deg);
-      const radiusKm = Number(location.radius_km);
-      radiusEl.textContent = radiusKm.toFixed(1) + ' km';
-      centerEl.textContent = lat.toFixed(4) + ', ' + lon.toFixed(4);
-      animateCircleTo(lat, lon, radiusKm);
-      if (!didInitialFit) {
-        didInitialFit = true;
-        map.fitBounds(L.latLng(lat, lon).toBounds(Math.max(radiusKm * 2000, 1000)), {
-          padding: [24, 24]
-        });
-      }
-    }
-
-    if (data.curve && Number.isFinite(Number(data.curve.confidence))) {
-      curveConfidenceEl.textContent = (Number(data.curve.confidence) * 100).toFixed(1) + '%';
-    }
-
-    if (data.status) {
-      const status = String(data.status).toLowerCase();
-      if (status === 'listening' || status === 'waiting' || status === 'idle') {
-        statusEl.textContent = 'Listening / Waiting for aircraft...';
-      } else if (status === 'no_signal') {
-        statusEl.textContent = 'Listening / Waiting for aircraft...';
-      } else if (status === 'ok') {
-        const count = Array.isArray(data.candidates) ? data.candidates.length : 0;
-        const at = data.timestamp_utc ? ' · ' + new Date(data.timestamp_utc).toLocaleTimeString() : '';
-        statusEl.textContent = 'Tracking ' + count + ' candidate' + (count === 1 ? '' : 's') + at;
-      } else {
-        statusEl.textContent = (data.message ? data.message : 'Status: ' + data.status);
-      }
-    }
-
-    const candidates = data.candidates || data.detections || data.matches || [];
-    renderCandidates(candidates);
-  }
-
-  function connect() {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    socket = new WebSocket(protocol + '//' + window.location.host + '/ws/state');
-    socket.onopen = function () {
-      statusEl.textContent = 'Listening / Waiting for aircraft...';
-    };
-    socket.onmessage = function (event) {
-      try {
-        handleState(JSON.parse(event.data));
-      } catch (err) {
-        statusEl.textContent = 'Bad state message';
-      }
-    };
-    socket.onerror = function () {
-      statusEl.textContent = 'WebSocket error — retrying…';
-    };
-    socket.onclose = function () {
-      statusEl.textContent = 'Disconnected — reconnecting…';
-      setTimeout(connect, 1500);
-    };
-  }
-
-  connect();
 })();
 </script>
 </body>
@@ -1495,9 +1159,9 @@ def create_app(
     def phone() -> HTMLResponse:
         return HTMLResponse(_PHONE_HTML)
 
-    @application.get("/map", response_class=HTMLResponse)
-    def map_view() -> HTMLResponse:
-        return HTMLResponse(_MAP_HTML)
+    @application.get("/map", response_class=FileResponse)
+    def map_view() -> FileResponse:
+        return FileResponse(_MAP_HTML_PATH, media_type="text/html")
 
     @application.websocket("/ws/state")
     async def ws_state(websocket: WebSocket) -> None:
